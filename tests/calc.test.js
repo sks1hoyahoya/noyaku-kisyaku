@@ -1,0 +1,17 @@
+const C = require('../app/src/main/assets/www/calc.js');
+const assert = require('assert');
+let n = 0; const t = (name, f) => { f(); n++; console.log('PASS', name); };
+t('1000倍×10L→10ml', () => assert.strictEqual(C.normal('1000', '10', '').text, '薬量 10 ml'));
+t('500ml×1000倍→500L', () => assert.strictEqual(C.normal('1000', '', '500').text, '水量 500 L'));
+t('20L/40ml→500倍', () => assert.strictEqual(C.herbicide('20', '40').text, '500 倍'));
+t('rounding 1桁', () => assert.strictEqual(C.herbicide('10', '30').text, '333.3 倍'));
+t('100L/10a,25a,1000倍→250L,250ml', () => { const r = C.spray('100', '25', '1000'); assert.strictEqual(r.liquid, 250); assert.strictEqual(r.chem, 250); });
+t('empty ratio error', () => assert.match(C.normal('', '10', '').error, /倍率/));
+t('both empty error', () => assert.ok(!C.normal('1000', '', '').ok));
+t('both filled error', () => assert.ok(!C.normal('1000', '1', '1').ok));
+t('zero ratio error', () => assert.match(C.normal('0', '10', '').error, /0/));
+t('zero chem (div by 0) error', () => assert.match(C.herbicide('20', '0').error, /薬量/));
+t('negative error', () => assert.match(C.herbicide('-5', '3').error, /マイナス/));
+t('non-numeric error', () => assert.match(C.spray('abc', '1', '1').error, /数字/));
+t('full-width digits', () => assert.strictEqual(C.herbicide('２０', '４０').text, '500 倍'));
+console.log(n + ' tests passed');

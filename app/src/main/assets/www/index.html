@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>農薬希釈計算</title>
+<style>
+  /* ---- theme: edit colors here ---- */
+  :root { --main:#2e7d32; --main-dark:#1b5e20; --bg:#f1f8e9; --err:#c62828; --res:#fff8e1; --resb:#f9a825; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:sans-serif; background:var(--bg); color:#222; font-size:18px; }
+  header { background:var(--main); color:#fff; text-align:center; font-size:24px; font-weight:bold; padding:14px 8px; }
+  .tabs { display:flex; background:var(--main-dark); }
+  .tab { flex:1; padding:14px 2px; border:0; background:transparent; color:#c8e6c9; font-size:17px; font-weight:bold; }
+  .tab.active { background:var(--bg); color:var(--main-dark); }
+  main { padding:14px; max-width:560px; margin:0 auto; }
+  .panel { display:none; } .panel.active { display:block; }
+  label { display:block; font-weight:bold; margin:14px 0 4px; }
+  .row { display:flex; align-items:center; gap:8px; }
+  .row input { flex:1; min-width:0; }
+  .unit { width:64px; font-size:18px; }
+  input { width:100%; font-size:26px; padding:12px; border:2px solid #9ccc65; border-radius:10px; background:#fff; }
+  input:focus { outline:none; border-color:var(--main); }
+  .hint { font-size:14px; color:#555; margin:4px 0 0; }
+  .btns { display:flex; gap:10px; margin-top:18px; }
+  button.big { flex:1; font-size:22px; font-weight:bold; padding:16px; border:0; border-radius:12px; color:#fff; background:var(--main); }
+  button.big.sub { background:#757575; flex:0 0 32%; }
+  button.link { margin-top:10px; width:100%; font-size:17px; padding:12px; border:2px solid var(--main); background:#fff; color:var(--main-dark); border-radius:10px; font-weight:bold; }
+  .result { margin-top:18px; padding:16px; border:3px solid var(--resb); background:var(--res); border-radius:14px; text-align:center; min-height:90px; }
+  .result .big { font-size:40px; font-weight:bold; color:var(--main-dark); line-height:1.3; }
+  .result .line { font-size:30px; font-weight:bold; color:var(--main-dark); }
+  .result .ph { color:#999; font-size:18px; }
+  .result.error { border-color:var(--err); background:#ffebee; }
+  .result.error .big { color:var(--err); font-size:20px; }
+  .copy { margin-top:10px; font-size:18px; padding:10px 20px; border:2px solid var(--main); background:#fff; color:var(--main-dark); border-radius:10px; font-weight:bold; }
+</style></head>
+<body>
+<header>農薬希釈計算</header>
+<nav class="tabs">
+  <button class="tab active" data-mode="normal">普通農薬用</button>
+  <button class="tab" data-mode="herb">除草剤用</button>
+  <button class="tab" data-mode="spray">散布用</button>
+</nav>
+<main>
+  <!-- Mode 1 -->
+  <section class="panel active" id="p-normal">
+    <label for="n-ratio">希釈倍率（倍）</label>
+    <div class="row"><input id="n-ratio" type="text" inputmode="decimal" placeholder="例：1000"><span class="unit">倍</span></div>
+    <label for="n-water">水量（L）</label>
+    <div class="row"><input id="n-water" type="text" inputmode="decimal" placeholder="水量から薬量を計算"><span class="unit">L</span></div>
+    <label for="n-chem">薬量（ml）</label>
+    <div class="row"><input id="n-chem" type="text" inputmode="decimal" placeholder="薬量から水量を計算"><span class="unit">ml</span></div>
+    <p class="hint">水量か薬量のどちらか一方だけ入力してください。</p>
+  </section>
+  <!-- Mode 2 -->
+  <section class="panel" id="p-herb">
+    <label for="h-water">水量（L）</label>
+    <div class="row"><input id="h-water" type="text" inputmode="decimal" placeholder="例：20"><span class="unit">L</span></div>
+    <label for="h-chem">薬量（ml）</label>
+    <div class="row"><input id="h-chem" type="text" inputmode="decimal" placeholder="例：40"><span class="unit">ml</span></div>
+  </section>
+  <!-- Mode 3 -->
+  <section class="panel" id="p-spray">
+    <label for="s-per10a">10aあたりの散布液量（L/10a）</label>
+    <div class="row"><input id="s-per10a" type="text" inputmode="decimal" placeholder="例：100"><span class="unit">L/10a</span></div>
+    <label for="s-area">散布する面積（a）</label>
+    <div class="row"><input id="s-area" type="text" inputmode="decimal" placeholder="例：25"><span class="unit">a</span></div>
+    <label for="s-ratio">希釈倍率（倍）</label>
+    <div class="row"><input id="s-ratio" type="text" inputmode="decimal" placeholder="例：1000"><span class="unit">倍</span></div>
+    <button class="link" id="s-use">普通農薬用／除草剤用の倍率を使う</button>
+    <p class="hint">1a = 100㎡、10a = 1000㎡</p>
+  </section>
+
+  <div class="btns">
+    <button class="big" id="calc">計算</button>
+    <button class="big sub" id="clear">クリア</button>
+  </div>
+  <div class="result" id="result"><div class="ph">結果がここに表示されます</div></div>
+  <div style="text-align:center"><button class="copy" id="copy" style="display:none">結果をコピー</button></div>
+</main>
+<script src="calc.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var mode = 'normal';
+  var lastRatio = null;       // ratio from mode 1/2, reused by mode 3
+  var copyText = '';
+
+  // ---- result rendering ----
+  function showError(msg) {
+    var r = $('result'); r.className = 'result error';
+    r.innerHTML = ''; var d = document.createElement('div'); d.className = 'big'; d.textContent = '⚠ ' + msg; r.appendChild(d);
+    $('copy').style.display = 'none'; copyText = '';
+  }
+  function showResult(lines, plain) {
+    var r = $('result'); r.className = 'result'; r.innerHTML = '';
+    lines.forEach(function (l, i) {
+      var d = document.createElement('div'); d.className = lines.length === 1 ? 'big' : (i ? 'line' : 'line'); d.textContent = l; r.appendChild(d);
+    });
+    copyText = plain; $('copy').style.display = 'inline-block';
+  }
+  function reset() {
+    var r = $('result'); r.className = 'result'; r.innerHTML = '<div class="ph">結果がここに表示されます</div>';
+    $('copy').style.display = 'none'; copyText = '';
+  }
+
+  // ---- compute for the current mode; quiet=true -> auto-calc (no errors for incomplete input) ----
+  function compute(quiet) {
+    var res;
+    if (mode === 'normal') res = Calc.normal($('n-ratio').value, $('n-water').value, $('n-chem').value);
+    else if (mode === 'herb') res = Calc.herbicide($('h-water').value, $('h-chem').value);
+    else res = Calc.spray($('s-per10a').value, $('s-area').value, $('s-ratio').value);
+
+    if (!res.ok) { if (quiet) reset(); else showError(res.error); return; }
+    if (mode === 'normal') { lastRatio = res.ratio; showResult([res.text], res.text); }
+    else if (mode === 'herb') { lastRatio = res.ratio; showResult([res.text], res.text); }
+    else {
+      var l1 = '希釈後液量 ' + Calc.fmt(res.liquid) + ' L', l2 = '薬量 ' + Calc.fmt(res.chem) + ' ml';
+      showResult([l1, l2], l1 + '\n' + l2);
+    }
+  }
+
+  // ---- auto-calc only when all needed inputs are complete and valid ----
+  function auto() { compute(true); }
+
+  function setMode(m) {
+    mode = m; reset();
+    document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t.dataset.mode === m); });
+    ['normal', 'herb', 'spray'].forEach(function (k) { $('p-' + k).classList.toggle('active', k === m); });
+  }
+  document.querySelectorAll('.tab').forEach(function (t) { t.onclick = function () { setMode(t.dataset.mode); }; });
+  document.querySelectorAll('input').forEach(function (i) { i.addEventListener('input', auto); });
+  $('calc').onclick = function () { compute(false); };
+  $('clear').onclick = function () {
+    document.querySelectorAll('.panel.active input').forEach(function (i) { i.value = ''; }); reset();
+  };
+  $('s-use').onclick = function () {
+    if (lastRatio == null) { showError('先に「普通農薬用」または「除草剤用」で倍率を計算してください'); return; }
+    $('s-ratio').value = Calc.fmt(lastRatio); auto();
+  };
+  $('copy').onclick = function () {
+    var done = function () { $('copy').textContent = 'コピーしました ✓'; setTimeout(function () { $('copy').textContent = '結果をコピー'; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(copyText).then(done, fallback);
+    else fallback();
+    function fallback() { // older WebView
+      var ta = document.createElement('textarea'); ta.value = copyText; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {} document.body.removeChild(ta);
+    }
+  };
+  window.__setMode = setMode; // for preview/testing
+})();
+</script>
+</body></html>
